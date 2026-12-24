@@ -1,1 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>我們的家｜家庭數位相簿與作品典藏</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- 頂部導覽列 -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <span class="brand-icon">🏡</span>
+        <div>
+          <h1>我們的家</h1>
+          <p class="subtitle">數位相簿與作品典藏館</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="themeToggle" class="btn-icon" aria-label="切換深色或淺色模式">🌙</button>
+      </div>
+    </div>
+  </header>
 
+  <main class="container">
+    <!-- 歡迎與年度回顧區 -->
+    <section class="hero-section">
+      <div class="hero-text">
+        <h2>留住每一個溫暖的日常與創作</h2>
+        <p>這裡收藏了家人的旅遊足跡、節慶聚會，以及每一幅用心完成的作品。</p>
+      </div>
+      <div class="hero-stats">
+        <div class="stat-card">
+          <span class="stat-num" id="totalCount">0</span>
+          <span class="stat-label">典藏作品</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-num">2026</span>
+          <span class="stat-label">最新年度</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 篩選與搜尋工具列 -->
+    <section class="toolbar" aria-label="篩選與搜尋">
+      <div class="search-box">
+        <input type="text" id="searchInput" placeholder="搜尋作品名稱、地點或標籤..." />
+      </div>
+      <div class="filters">
+        <select id="typeFilter" aria-label="依內容類型篩選">
+          <option value="all">全部內容</option>
+          <option value="照片典藏">照片典藏</option>
+          <option value="創作展示">創作展示</option>
+          <option value="家庭時光">家庭時光</option>
+        </select>
+        <select id="categoryFilter" aria-label="依分類篩選">
+          <option value="all">所有分類</option>
+          <option value="攝影作品">攝影作品</option>
+          <option value="手繪作品">手繪作品</option>
+          <option value="AI 創作">AI 創作</option>
+          <option value="手作作品">手作作品</option>
+          <option value="旅遊紀錄">旅遊紀錄</option>
+          <option value="家庭聚會">家庭聚會</option>
+          <option value="日常生活">日常生活</option>
+        </select>
+        <select id="creatorFilter" aria-label="依上傳者篩選">
+          <option value="all">所有家人</option>
+        </select>
+        <select id="sortOrder" aria-label="排序方式">
+          <option value="newest">最新日期優先</option>
+          <option value="oldest">最早日期優先</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- 瀑布流展示區 -->
+    <section class="gallery-section">
+      <div id="masonryGrid" class="masonry-grid">
+        <!-- 照片卡片會由 JavaScript 自動產生 -->
+      </div>
+      <p id="emptyState" class="empty-state hidden">找不到符合條件的作品，試試看其他關鍵字或分類吧！</p>
+    </section>
+  </main>
+
+  <!-- 燈箱 (Lightbox) 看大圖 -->
+  <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true">
+    <button id="lightboxClose" class="lightbox-close" aria-label="關閉大圖">✕</button>
+    <div class="lightbox-content">
+      <div class="lightbox-image-wrap">
+        <img id="lightboxImg" src="" alt="" />
+        <span id="lightboxBadge" class="badge-private hidden">🔒 私人照片</span>
+      </div>
+      <div class="lightbox-info">
+        <div class="meta-tags">
+          <span id="lightboxType" class="tag"></span>
+          <span id="lightboxCategory" class="tag tag-accent"></span>
+        </div>
+        <h3 id="lightboxTitle"></h3>
+        <p id="lightboxDesc" class="lightbox-desc"></p>
+        <ul class="lightbox-details">
+          <li><strong>上傳者：</strong><span id="lightboxCreator"></span></li>
+          <li><strong>日期：</strong><span id="lightboxDate"></span></li>
+          <li><strong>地點：</strong><span id="lightboxLocation"></span></li>
+          <li><strong>標籤：</strong><span id="lightboxTags"></span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>© 2026 我們的家・家庭數位相簿與作品典藏平台（Phase 1 前端預覽版）</p>
+    </div>
+  </footer>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
