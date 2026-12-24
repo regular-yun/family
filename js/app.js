@@ -1,7 +1,10 @@
 const PRIVATE_WORKER_URL = "https://family-private.yunxingzhuang.workers.dev";
 const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRJXf1RxXY4AAIEiygeOFjoK7fSFqWHkq3RxFJS1hbv5yCBNdbcXpjXfv1xD5IhFkKHEg8LqBkejeRN/pub?gid=0&single=true&output=csv";
 
-let WORKS_DATA = [];
+let WORKS_GROUPS = [];
+let showPrivateOnly = false;
+let currentLightboxPhotos = [];
+let currentLightboxIndex = 0;
 
 // 取得 DOM 元素
 const grid = document.getElementById("masonryGrid");
@@ -28,53 +31,73 @@ const lightboxDate = document.getElementById("lightboxDate");
 const lightboxLocation = document.getElementById("lightboxLocation");
 const lightboxTags = document.getElementById("lightboxTags");
 
-// 解析 CSV（支援欄位內含逗號或換行）
+// 在右上角自動加上「🔒 私人專區」切換按鈕（不用改 index.html）
+const headerActions = document.querySelector(".header-actions");
+const privateBtn = document.createElement("button");
+privateBtn.id = "privateToggle";
+privateBtn.className = "btn-icon";
+privateBtn.style.width = "auto";
+privateBtn.style.padding = "0 14px";
+privateBtn.style.fontSize = "0.9rem";
+privateBtn.style.marginRight = "8px";
+privateBtn.textContent = "🔒 私人專區";
+headerActions.insertBefore(privateBtn, themeToggle);
+
+// 在燈箱圖片上加上左右切換按鈕（不用改 index.html / style.css）
+const lightboxWrap = document.querySelector(".lightbox-image-wrap");
+const prevBtn = document.createElement("button");
+const nextBtn = document.createElement("button");
+const counterBadge = document.createElement("span");
+
+[prevBtn, nextBtn].forEach((btn, idx) => {
+  btn.textContent = idx === 0 ? "‹" : "›";
+  btn.style.cssText = `
+    position: absolute; top: 50%; transform: translateY(-50%);
+    ${idx === 0 ? "left: 12px;" : "right: 12px;"}
+    background: rgba(0,0,0,0.55); color: #fff; border: none;
+    width: 44px; height: 44px; border-radius: 50%;
+    font-size: 26px; cursor: pointer; z-index: 5; display: none;
+  `;
+  lightboxWrap.appendChild(btn);
+});
+
+counterBadge.style.cssText = `
+  position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+  background: rgba(0,0,0,0.65); color: #fff; padding: 4px 12px;
+  border-radius: 999px; font-size: 0.85rem; display: none;
+`;
+lightboxWrap.appendChild(counterBadge);
+
+// 解析 CSV
 function parseCSV(text) {
   const rows = [];
-  let row = [];
-  let val = "";
-  let inQuotes = false;
-
+  let row = [], val = "", inQuotes = false;
   for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    const next = text[i + 1];
-    if (ch === '"' && inQuotes && next === '"') {
-      val += '"';
-      i++;
-    } else if (ch === '"') {
-      inQuotes = !inQuotes;
-    } else if (ch === ',' && !inQuotes) {
-      row.push(val.trim());
-      val = "";
-    } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
+    const ch = text[i], next = text[i + 1];
+    if (ch === '"' && inQuotes && next === '"') { val += '"'; i++; }
+    else if (ch === '"') { inQuotes = !inQuotes; }
+    else if (ch === ',' && !inQuotes) { row.push(val.trim()); val = ""; }
+    else if ((ch === '\n' || ch === '\r') && !inQuotes) {
       if (ch === '\r' && next === '\n') i++;
       row.push(val.trim());
-      if (row.some(cell => cell !== "")) rows.push(row);
-      row = [];
-      val = "";
-    } else {
-      val += ch;
-    }
+      if (row.some(c => c !== "")) rows.push(row);
+      row = []; val = "";
+    } else { val += ch; }
   }
   if (val !== "" || row.length > 0) {
     row.push(val.trim());
-    if (row.some(cell => cell !== "")) rows.push(row);
+    if (row.some(c => c !== "")) rows.push(row);
   }
   return rows;
 }
 
-// 從 Google 試算表載入資料
+// 讀取試算表並合併同系列照片
 async function loadWorksFromSheet() {
   try {
     const res = await fetch(SHEET_CSV_URL + "&t=" + Date.now());
     const csvText = await res.text();
     const rows = parseCSV(csvText);
-
-    if (rows.length < 2) {
-      WORKS_DATA = [];
-      renderGallery();
-      return;
-    }
+    if (rows.length < 2) { WORKS_GROUPS = []; renderGallery(); return; }
 
     const headers = rows[0].map(h => h.trim().toLowerCase());
     const getCol = (r, name) => {
@@ -82,13 +105,17 @@ async function loadWorksFromSheet() {
       return idx >= 0 && r[idx] ? r[idx].trim() : "";
     };
 
-    WORKS_DATA = rows.slice(1).map(r => {
+    const items = rows.slice(1).map(r => {
       const originalUrl = getCol(r, "original_url");
       const thumbUrl = getCol(r, "thumbnail_url") || originalUrl;
       const tagsRaw = getCol(r, "tags");
+      const rawTitle = getCol(r, "title") || "未命名作品";
+      // 去掉尾巴的 (1)、(2)、(4) 作為同組名稱
+      const groupTitle = rawTitle.replace(/\s*\(\d+\)\s*$/, "").trim();
       return {
         work_id: getCol(r, "work_id"),
-        title: getCol(r, "title") || "未命名作品",
+        title: rawTitle,
+        group_title: groupTitle,
         category: getCol(r, "category") || "其他",
         content_type: getCol(r, "content_type") || "照片典藏",
         creator: getCol(r, "creator") || "家人",
@@ -103,6 +130,22 @@ async function loadWorksFromSheet() {
       };
     }).filter(item => item.status === "已發布" && item.original_url);
 
+    // 依「組名 + 上傳者 + 日期 + 公開/私人」合併成一個格子
+    const groupMap = new Map();
+    items.forEach(item => {
+      const key = `${item.group_title}|${item.creator}|${item.created_at}|${item.visibility}`;
+      if (!groupMap.has(key)) {
+        groupMap.set(key, {
+          ...item,
+          title: item.group_title,
+          photos: [item]
+        });
+      } else {
+        groupMap.get(key).photos.push(item);
+      }
+    });
+
+    WORKS_GROUPS = Array.from(groupMap.values());
     initCreators();
     renderGallery();
   } catch (err) {
@@ -112,19 +155,16 @@ async function loadWorksFromSheet() {
   }
 }
 
-// 初始化上傳者下拉選單
 function initCreators() {
   creatorFilter.innerHTML = '<option value="all">所有家人</option>';
-  const creators = [...new Set(WORKS_DATA.map(w => w.creator))];
+  const creators = [...new Set(WORKS_GROUPS.map(w => w.creator))];
   creators.forEach(name => {
     const opt = document.createElement("option");
-    opt.value = name;
-    opt.textContent = name;
+    opt.value = name; opt.textContent = name;
     creatorFilter.appendChild(opt);
   });
 }
 
-// 渲染瀑布流卡片
 function renderGallery() {
   const keyword = searchInput.value.trim().toLowerCase();
   const typeVal = typeFilter.value;
@@ -132,13 +172,15 @@ function renderGallery() {
   const creatorVal = creatorFilter.value;
   const sortVal = sortOrder.value;
 
-  let filtered = WORKS_DATA.filter(item => {
+  let filtered = WORKS_GROUPS.filter(item => {
+    // 公開頁面完全隱藏私人照片；切到私人專區才顯示私人照片
+    const matchVis = showPrivateOnly ? item.visibility === "私人" : item.visibility !== "私人";
     const matchType = typeVal === "all" || item.content_type === typeVal;
     const matchCat = catVal === "all" || item.category === catVal;
     const matchCreator = creatorVal === "all" || item.creator === creatorVal;
     const textPool = `${item.title} ${item.description} ${item.location} ${item.creator} ${item.tags.join(" ")}`.toLowerCase();
     const matchKeyword = !keyword || textPool.includes(keyword);
-    return matchType && matchCat && matchCreator && matchKeyword;
+    return matchVis && matchType && matchCat && matchCreator && matchKeyword;
   });
 
   filtered.sort((a, b) => {
@@ -151,18 +193,21 @@ function renderGallery() {
   grid.innerHTML = "";
 
   if (filtered.length === 0) {
+    emptyState.textContent = showPrivateOnly ? "私人專區目前沒有已發布的照片。" : "找不到符合條件的作品。";
     emptyState.classList.remove("hidden");
     return;
   }
   emptyState.classList.add("hidden");
 
   filtered.forEach(item => {
+    const count = item.photos.length;
     const card = document.createElement("article");
     card.className = "card";
     card.innerHTML = `
       <div class="card-img-wrap">
         <img src="${item.thumbnail_url}" alt="${item.title}" loading="lazy" />
         ${item.visibility === "私人" ? `<span class="badge-private">🔒 私人</span>` : ""}
+        ${count > 1 ? `<span class="badge-private" style="left:10px; right:auto; background:rgba(0,0,0,0.68);">📷 共 ${count} 張</span>` : ""}
       </div>
       <div class="card-body">
         <h3 class="card-title">${item.title}</h3>
@@ -177,10 +222,21 @@ function renderGallery() {
   });
 }
 
-// 開啟燈箱
+function updateLightboxImage() {
+  const photo = currentLightboxPhotos[currentLightboxIndex];
+  lightboxImg.src = photo.original_url;
+  lightboxImg.alt = photo.title;
+  const multi = currentLightboxPhotos.length > 1;
+  prevBtn.style.display = multi ? "block" : "none";
+  nextBtn.style.display = multi ? "block" : "none";
+  counterBadge.style.display = multi ? "inline-block" : "none";
+  counterBadge.textContent = `${currentLightboxIndex + 1} / ${currentLightboxPhotos.length}`;
+}
+
 function openLightbox(item) {
-  lightboxImg.src = item.original_url;
-  lightboxImg.alt = item.title;
+  currentLightboxPhotos = item.photos;
+  currentLightboxIndex = 0;
+  updateLightboxImage();
   lightboxType.textContent = item.content_type;
   lightboxCategory.textContent = item.category;
   lightboxTitle.textContent = item.title;
@@ -198,6 +254,25 @@ function closeLightbox() {
   lightboxImg.src = "";
 }
 
+prevBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  currentLightboxIndex = (currentLightboxIndex - 1 + currentLightboxPhotos.length) % currentLightboxPhotos.length;
+  updateLightboxImage();
+});
+
+nextBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  currentLightboxIndex = (currentLightboxIndex + 1) % currentLightboxPhotos.length;
+  updateLightboxImage();
+});
+
+// 切換公開 / 私人專區
+privateBtn.addEventListener("click", () => {
+  showPrivateOnly = !showPrivateOnly;
+  privateBtn.textContent = showPrivateOnly ? "🏡 返回公開相簿" : "🔒 私人專區";
+  renderGallery();
+});
+
 // 深色 / 淺色模式切換
 themeToggle.addEventListener("click", () => {
   const html = document.documentElement;
@@ -206,19 +281,18 @@ themeToggle.addEventListener("click", () => {
   themeToggle.textContent = isDark ? "🌙" : "☀️";
 });
 
-// 綁定事件
 [searchInput, typeFilter, categoryFilter, creatorFilter, sortOrder].forEach(el => {
   el.addEventListener("input", renderGallery);
   el.addEventListener("change", renderGallery);
 });
 
 lightboxClose.addEventListener("click", closeLightbox);
-lightbox.addEventListener("click", (e) => {
-  if (e.target === lightbox) closeLightbox();
-});
+lightbox.addEventListener("click", (e) => { if (e.target === lightbox) closeLightbox(); });
 document.addEventListener("keydown", (e) => {
+  if (lightbox.classList.contains("hidden")) return;
   if (e.key === "Escape") closeLightbox();
+  if (e.key === "ArrowLeft" && currentLightboxPhotos.length > 1) prevBtn.click();
+  if (e.key === "ArrowRight" && currentLightboxPhotos.length > 1) nextBtn.click();
 });
 
-// 啟動
 loadWorksFromSheet();
