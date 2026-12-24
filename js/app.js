@@ -1,3 +1,4 @@
+const PRIVATE_WORKER_URL = "https://family-private.yunxingzhuang.workers.dev";
 // Phase 1 測試用假資料（之後在 Phase 4/5 會改接 Google Sheets 與 Cloudflare Worker）
 const MOCK_WORKS = [
   {
