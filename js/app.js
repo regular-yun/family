@@ -3,6 +3,7 @@ const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRJXf1RxX
 
 let WORKS_GROUPS = [];
 let showPrivateOnly = false;
+let familyPassword = sessionStorage.getItem("family_pw") || "";
 let currentLightboxPhotos = [];
 let currentLightboxIndex = 0;
 
@@ -67,6 +68,19 @@ counterBadge.style.cssText = `
   border-radius: 999px; font-size: 0.85rem; display: none;
 `;
 lightboxWrap.appendChild(counterBadge);
+
+// 組合圖片網址（私人照片自動走 Cloudflare Worker 並帶上密碼）
+function resolveImageUrl(rawUrl, visibility) {
+  if (!rawUrl) return "";
+  if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) {
+    return rawUrl;
+  }
+  if (visibility === "私人" && familyPassword) {
+    const cleanKey = rawUrl.replace(/^\/+/, "");
+    return `${PRIVATE_WORKER_URL}/${cleanKey}?pw=${encodeURIComponent(familyPassword)}`;
+  }
+  return rawUrl;
+}
 
 // 解析 CSV
 function parseCSV(text) {
@@ -173,7 +187,6 @@ function renderGallery() {
   const sortVal = sortOrder.value;
 
   let filtered = WORKS_GROUPS.filter(item => {
-    // 公開頁面完全隱藏私人照片；切到私人專區才顯示私人照片
     const matchVis = showPrivateOnly ? item.visibility === "私人" : item.visibility !== "私人";
     const matchType = typeVal === "all" || item.content_type === typeVal;
     const matchCat = catVal === "all" || item.category === catVal;
@@ -201,11 +214,12 @@ function renderGallery() {
 
   filtered.forEach(item => {
     const count = item.photos.length;
+    const thumbSrc = resolveImageUrl(item.thumbnail_url, item.visibility);
     const card = document.createElement("article");
     card.className = "card";
     card.innerHTML = `
       <div class="card-img-wrap">
-        <img src="${item.thumbnail_url}" alt="${item.title}" loading="lazy" />
+        <img src="${thumbSrc}" alt="${item.title}" loading="lazy" />
         ${item.visibility === "私人" ? `<span class="badge-private">🔒 私人</span>` : ""}
         ${count > 1 ? `<span class="badge-private" style="left:10px; right:auto; background:rgba(0,0,0,0.68);">📷 共 ${count} 張</span>` : ""}
       </div>
@@ -224,7 +238,7 @@ function renderGallery() {
 
 function updateLightboxImage() {
   const photo = currentLightboxPhotos[currentLightboxIndex];
-  lightboxImg.src = photo.original_url;
+  lightboxImg.src = resolveImageUrl(photo.original_url, photo.visibility);
   lightboxImg.alt = photo.title;
   const multi = currentLightboxPhotos.length > 1;
   prevBtn.style.display = multi ? "block" : "none";
@@ -266,11 +280,44 @@ nextBtn.addEventListener("click", (e) => {
   updateLightboxImage();
 });
 
-// 切換公開 / 私人專區
-privateBtn.addEventListener("click", () => {
-  showPrivateOnly = !showPrivateOnly;
-  privateBtn.textContent = showPrivateOnly ? "🏡 返回公開相簿" : "🔒 私人專區";
-  renderGallery();
+// 切換公開 / 私人專區（加入密碼驗證）
+privateBtn.addEventListener("click", async () => {
+  if (showPrivateOnly) {
+    showPrivateOnly = false;
+    privateBtn.textContent = "🔒 私人專區";
+    renderGallery();
+    return;
+  }
+
+  // 如果還沒輸入過密碼，跳出輸入框
+  let pw = familyPassword;
+  if (!pw) {
+    pw = prompt("請輸入家庭私人專區密碼：");
+    if (!pw) return;
+  }
+
+  try {
+    // 向 Cloudflare Worker 驗證密碼
+    const res = await fetch(`${PRIVATE_WORKER_URL}/private/test.jpg?pw=${encodeURIComponent(pw)}`);
+    if (res.status === 401) {
+      alert("密碼錯誤，請再試一次！");
+      familyPassword = "";
+      sessionStorage.removeItem("family_pw");
+      return;
+    }
+    familyPassword = pw;
+    sessionStorage.setItem("family_pw", pw);
+    showPrivateOnly = true;
+    privateBtn.textContent = "🏡 返回公開相簿";
+    renderGallery();
+  } catch (err) {
+    // 若遇 CORS 或網路錯誤，仍先存入密碼讓圖片標籤直接帶 pw 讀取
+    familyPassword = pw;
+    sessionStorage.setItem("family_pw", pw);
+    showPrivateOnly = true;
+    privateBtn.textContent = "🏡 返回公開相簿";
+    renderGallery();
+  }
 });
 
 // 深色 / 淺色模式切換
