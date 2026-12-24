@@ -1,24 +1,40 @@
 :root {
-  --bg: #f8f5f1;
-  --surface: #ffffff;
-  --text: #2c2825;
-  --text-muted: #6e655f;
-  --accent: #c06c45;
-  --accent-soft: #f3e4dc;
-  --border: #e6dfd7;
-  --shadow: 0 6px 20px rgba(44, 40, 37, 0.06);
+  /* 莫蘭迪藍淺色漸層：霧藍 → 灰藍 → 淺天青 */
+  --bg-gradient: linear-gradient(135deg, #e6edf3 0%, #c9d8e4 45%, #a8bece 100%);
+  --bg: #d9e4ec;
+  --surface: rgba(255, 255, 255, 0.88);
+  --text: #2a3640;
+  --text-muted: #5a6b7a;
+  --accent: #52738c;
+  --accent-soft: #e1eaf1;
+
+  /* 莫蘭迪綠（分類小框專用） */
+  --green-bg: #dce5dc;
+  --green-text: #465e4a;
+  --green-border: rgba(70, 94, 74, 0.22);
+
+  --border: rgba(82, 115, 140, 0.18);
+  --shadow: 0 8px 24px rgba(42, 54, 64, 0.08);
   --radius: 16px;
 }
 
 [data-theme="dark"] {
-  --bg: #181615;
-  --surface: #24211f;
-  --text: #f3efe9;
-  --text-muted: #a69d95;
-  --accent: #df8b63;
-  --accent-soft: #3a2b24;
-  --border: #36312d;
-  --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  /* 莫蘭迪藍深色漸層：深海灰藍 → 午夜藍 → 霧藍暗調 */
+  --bg-gradient: linear-gradient(135deg, #1b242c 0%, #24323f 50%, #2f4150 100%);
+  --bg: #1b242c;
+  --surface: rgba(34, 46, 57, 0.88);
+  --text: #ebf1f5;
+  --text-muted: #9eb1c0;
+  --accent: #8fb1c9;
+  --accent-soft: rgba(143, 177, 201, 0.18);
+
+  /* 莫蘭迪綠深色模式 */
+  --green-bg: rgba(125, 152, 128, 0.24);
+  --green-text: #c2d6c3;
+  --green-border: rgba(168, 194, 170, 0.3);
+
+  --border: rgba(143, 177, 201, 0.22);
+  --shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
 }
 
 * {
@@ -29,10 +45,12 @@
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
-  background-color: var(--bg);
+  background: var(--bg-gradient);
+  background-attachment: fixed; /* 讓漸層固定在畫面，滑動時更有質感 */
   color: var(--text);
   line-height: 1.6;
-  transition: background-color 0.25s ease, color 0.25s ease;
+  min-height: 100vh;
+  transition: color 0.25s ease;
 }
 
 .container {
@@ -46,8 +64,8 @@ body {
   position: sticky;
   top: 0;
   z-index: 20;
-  background-color: color-mix(in srgb, var(--surface) 88%, transparent);
-  backdrop-filter: blur(10px);
+  background-color: color-mix(in srgb, var(--surface) 82%, transparent);
+  backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
 }
 
@@ -79,15 +97,21 @@ body {
   color: var(--text-muted);
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+}
+
 .btn-icon {
   background: var(--accent-soft);
-  border: none;
+  color: var(--accent);
+  border: 1px solid var(--border);
   border-radius: 999px;
   width: 42px;
   height: 42px;
   font-size: 1.15rem;
   cursor: pointer;
-  transition: transform 0.15s ease;
+  transition: transform 0.15s ease, background-color 0.2s ease;
 }
 
 .btn-icon:hover {
@@ -121,6 +145,7 @@ body {
 
 .stat-card {
   background: var(--surface);
+  backdrop-filter: blur(8px);
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 12px 20px;
@@ -148,6 +173,7 @@ body {
   gap: 12px;
   margin-bottom: 24px;
   background: var(--surface);
+  backdrop-filter: blur(8px);
   padding: 16px;
   border-radius: var(--radius);
   border: 1px solid var(--border);
@@ -159,9 +185,13 @@ body {
   padding: 12px 16px;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: var(--bg);
+  background: rgba(255, 255, 255, 0.5);
   color: var(--text);
   font-size: 1rem;
+}
+
+[data-theme="dark"] .search-box input {
+  background: rgba(0, 0, 0, 0.22);
 }
 
 .filters {
@@ -174,10 +204,14 @@ body {
   padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid var(--border);
-  background: var(--bg);
+  background: rgba(255, 255, 255, 0.5);
   color: var(--text);
   font-size: 0.95rem;
   cursor: pointer;
+}
+
+[data-theme="dark"] .filters select {
+  background: rgba(0, 0, 0, 0.22);
 }
 
 /* Masonry Gallery */
@@ -197,6 +231,7 @@ body {
 .card {
   break-inside: avoid;
   background: var(--surface);
+  backdrop-filter: blur(8px);
   border-radius: var(--radius);
   overflow: hidden;
   margin-bottom: 18px;
@@ -244,17 +279,18 @@ body {
 .tag {
   display: inline-block;
   font-size: 0.78rem;
-  padding: 3px 9px;
+  padding: 3px 10px;
   border-radius: 999px;
   background: var(--bg);
   color: var(--text-muted);
   border: 1px solid var(--border);
 }
 
+/* 分類小框：莫蘭迪綠 */
 .tag-accent {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border-color: transparent;
+  background: var(--green-bg);
+  color: var(--green-text);
+  border: 1px solid var(--green-border);
   font-weight: 600;
 }
 
@@ -262,7 +298,7 @@ body {
   position: absolute;
   top: 10px;
   right: 10px;
-  background: rgba(24, 22, 21, 0.78);
+  background: rgba(27, 36, 44, 0.8);
   color: #fff;
   font-size: 0.75rem;
   padding: 4px 10px;
@@ -280,7 +316,8 @@ body {
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(0, 0, 0, 0.82);
+  background: rgba(15, 22, 28, 0.84);
+  backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -324,7 +361,7 @@ body {
 
 .lightbox-image-wrap {
   position: relative;
-  background: #111;
+  background: #11161b;
   display: flex;
   align-items: center;
   justify-content: center;
