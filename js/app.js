@@ -1,91 +1,7 @@
 const PRIVATE_WORKER_URL = "https://family-private.yunxingzhuang.workers.dev";
-// Phase 1 測試用假資料（之後在 Phase 4/5 會改接 Google Sheets 與 Cloudflare Worker）
-const MOCK_WORKS = [
-  {
-    work_id: "FAM-2026-0001",
-    title: "阿里山清晨的雲海",
-    content_type: "照片典藏",
-    category: "攝影作品",
-    creator: "爸爸",
-    created_at: "2026-11-12",
-    location: "嘉義縣阿里山",
-    description: "天還沒亮就出門等日出，運氣非常好遇到整片翻湧的雲海，金黃色的陽光灑下來超感動。",
-    tags: ["日出", "旅遊", "風景"],
-    thumbnail_url: "https://picsum.photos/id/1018/600/420",
-    original_url: "https://picsum.photos/id/1018/1600/1120",
-    visibility: "公開"
-  },
-  {
-    work_id: "FAM-2026-0002",
-    title: "阿嬤的陽台小花園",
-    content_type: "家庭時光",
-    category: "日常生活",
-    creator: "媽媽",
-    created_at: "2026-10-05",
-    location: "高雄三民區家裡",
-    description: "阿嬤每天早上都要澆水照顧的盆栽，這陣子九重葛開得特別茂盛，整個陽台都亮起來了。",
-    tags: ["花草", "日常", "陽台"],
-    thumbnail_url: "https://picsum.photos/id/106/600/800",
-    original_url: "https://picsum.photos/id/106/1200/1600",
-    visibility: "公開"
-  },
-  {
-    work_id: "FAM-2026-0003",
-    title: "中秋節頂樓烤肉大合照",
-    content_type: "家庭時光",
-    category: "家庭聚會",
-    creator: "姊姊",
-    created_at: "2026-09-25",
-    location: "外婆家頂樓",
-    description: "今年大家難得都回來團圓，姑姑準備了超好吃的醃肉，小朋友玩仙女棒玩到不想睡。",
-    tags: ["中秋", "聚會", "團圓"],
-    thumbnail_url: "https://picsum.photos/id/429/600/450",
-    original_url: "https://picsum.photos/id/429/1600/1200",
-    visibility: "私人"
-  },
-  {
-    work_id: "FAM-2026-0004",
-    title: "水彩練習：夕陽下的老街",
-    content_type: "創作展示",
-    category: "手繪作品",
-    creator: "弟弟",
-    created_at: "2026-08-18",
-    location: "家裡書房",
-    description: "暑假週末在家畫的水彩作品，試著用暖色系表現傍晚的光線變化。",
-    tags: ["水彩", "手繪", "夕陽"],
-    thumbnail_url: "https://picsum.photos/id/1043/600/750",
-    original_url: "https://picsum.photos/id/1043/1200/1500",
-    visibility: "公開"
-  },
-  {
-    work_id: "FAM-2026-0005",
-    title: "海邊散步與海風",
-    content_type: "家庭時光",
-    category: "旅遊紀錄",
-    creator: "爸爸",
-    created_at: "2026-07-04",
-    location: "西子灣",
-    description: "週末傍晚全家一起去看海吃冰，風很大但非常舒服，拍到了很漂亮的海岸線。",
-    tags: ["海邊", "散步", "夏天"],
-    thumbnail_url: "https://picsum.photos/id/1041/600/400",
-    original_url: "https://picsum.photos/id/1041/1600/1066",
-    visibility: "公開"
-  },
-  {
-    work_id: "FAM-2026-0006",
-    title: "未來感的森林樹屋（AI 繪圖）",
-    content_type: "創作展示",
-    category: "AI 創作",
-    creator: "姊姊",
-    created_at: "2026-12-01",
-    location: "線上創作",
-    description: "用文字描述想像中全家人一起住在森林裡的樣子，AI 生成出來的光影非常有童話感。",
-    tags: ["AI", "森林", "概念圖"],
-    thumbnail_url: "https://picsum.photos/id/1039/600/720",
-    original_url: "https://picsum.photos/id/1039/1200/1440",
-    visibility: "公開"
-  }
-];
+const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRJXf1RxXY4AAIEiygeOFjoK7fSFqWHkq3RxFJS1hbv5yCBNdbcXpjXfv1xD5IhFkKHEg8LqBkejeRN/pub?gid=0&single=true&output=csv";
+
+let WORKS_DATA = [];
 
 // 取得 DOM 元素
 const grid = document.getElementById("masonryGrid");
@@ -112,9 +28,94 @@ const lightboxDate = document.getElementById("lightboxDate");
 const lightboxLocation = document.getElementById("lightboxLocation");
 const lightboxTags = document.getElementById("lightboxTags");
 
+// 解析 CSV（支援欄位內含逗號或換行）
+function parseCSV(text) {
+  const rows = [];
+  let row = [];
+  let val = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (ch === '"' && inQuotes && next === '"') {
+      val += '"';
+      i++;
+    } else if (ch === '"') {
+      inQuotes = !inQuotes;
+    } else if (ch === ',' && !inQuotes) {
+      row.push(val.trim());
+      val = "";
+    } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
+      if (ch === '\r' && next === '\n') i++;
+      row.push(val.trim());
+      if (row.some(cell => cell !== "")) rows.push(row);
+      row = [];
+      val = "";
+    } else {
+      val += ch;
+    }
+  }
+  if (val !== "" || row.length > 0) {
+    row.push(val.trim());
+    if (row.some(cell => cell !== "")) rows.push(row);
+  }
+  return rows;
+}
+
+// 從 Google 試算表載入資料
+async function loadWorksFromSheet() {
+  try {
+    const res = await fetch(SHEET_CSV_URL + "&t=" + Date.now());
+    const csvText = await res.text();
+    const rows = parseCSV(csvText);
+
+    if (rows.length < 2) {
+      WORKS_DATA = [];
+      renderGallery();
+      return;
+    }
+
+    const headers = rows[0].map(h => h.trim().toLowerCase());
+    const getCol = (r, name) => {
+      const idx = headers.indexOf(name);
+      return idx >= 0 && r[idx] ? r[idx].trim() : "";
+    };
+
+    WORKS_DATA = rows.slice(1).map(r => {
+      const originalUrl = getCol(r, "original_url");
+      const thumbUrl = getCol(r, "thumbnail_url") || originalUrl;
+      const tagsRaw = getCol(r, "tags");
+      return {
+        work_id: getCol(r, "work_id"),
+        title: getCol(r, "title") || "未命名作品",
+        category: getCol(r, "category") || "其他",
+        content_type: getCol(r, "content_type") || "照片典藏",
+        creator: getCol(r, "creator") || "家人",
+        created_at: getCol(r, "created_at") || "",
+        description: getCol(r, "description") || "",
+        location: getCol(r, "location") || "",
+        tags: tagsRaw ? tagsRaw.split(/[,，\s]+/).filter(Boolean) : [],
+        original_url: originalUrl,
+        thumbnail_url: thumbUrl,
+        status: getCol(r, "status"),
+        visibility: getCol(r, "visibility") || "公開"
+      };
+    }).filter(item => item.status === "已發布" && item.original_url);
+
+    initCreators();
+    renderGallery();
+  } catch (err) {
+    console.error("讀取試算表失敗：", err);
+    emptyState.textContent = "目前無法讀取相簿資料，請稍後再試。";
+    emptyState.classList.remove("hidden");
+  }
+}
+
 // 初始化上傳者下拉選單
 function initCreators() {
-  const creators = [...new Set(MOCK_WORKS.map(w => w.creator))];
+  creatorFilter.innerHTML = '<option value="all">所有家人</option>';
+  const creators = [...new Set(WORKS_DATA.map(w => w.creator))];
   creators.forEach(name => {
     const opt = document.createElement("option");
     opt.value = name;
@@ -131,7 +132,7 @@ function renderGallery() {
   const creatorVal = creatorFilter.value;
   const sortVal = sortOrder.value;
 
-  let filtered = MOCK_WORKS.filter(item => {
+  let filtered = WORKS_DATA.filter(item => {
     const matchType = typeVal === "all" || item.content_type === typeVal;
     const matchCat = catVal === "all" || item.category === catVal;
     const matchCreator = creatorVal === "all" || item.creator === creatorVal;
@@ -141,9 +142,9 @@ function renderGallery() {
   });
 
   filtered.sort((a, b) => {
-    return sortVal === "newest"
-      ? new Date(b.created_at) - new Date(a.created_at)
-      : new Date(a.created_at) - new Date(b.created_at);
+    const da = a.created_at ? new Date(a.created_at) : new Date(0);
+    const db = b.created_at ? new Date(b.created_at) : new Date(0);
+    return sortVal === "newest" ? db - da : da - db;
   });
 
   totalCount.textContent = filtered.length;
@@ -176,7 +177,7 @@ function renderGallery() {
   });
 }
 
-// 開啟燈箱（點擊後載入高畫質原圖）
+// 開啟燈箱
 function openLightbox(item) {
   lightboxImg.src = item.original_url;
   lightboxImg.alt = item.title;
@@ -220,5 +221,4 @@ document.addEventListener("keydown", (e) => {
 });
 
 // 啟動
-initCreators();
-renderGallery();
+loadWorksFromSheet();
